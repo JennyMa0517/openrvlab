@@ -27,3 +27,7 @@ htmlcov/
 # Local scratch artifacts
 tmp/
 *.tmp
+
+# Local VM images and snapshots (never commit)
+.vm/
+
