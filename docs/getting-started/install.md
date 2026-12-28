@@ -16,8 +16,8 @@ pip install -e ".[dev]"
 Verify installation:
 
 ```bash
-openrv --version   # prints: 0.1.0
-openrv --help
+rvkit --version   # prints: 0.1.0
+rvkit --help
 ```
 
 ## 2. Required external backends (install at least one)
@@ -67,11 +67,11 @@ sudo apt install llvm
 
 ## 4. Verifying backend discovery
 
-Run `openrv inspect` and `openrv isa` against the bundled controlled fixture:
+Run `rvkit inspect` and `rvkit isa` against the bundled controlled fixture:
 
 ```bash
-openrv inspect tests/fixtures/rv64gc.elf --format json
-openrv isa tests/fixtures/rv64gc.elf --format json
+rvkit inspect tests/fixtures/rv64gc.elf --format json
+rvkit isa tests/fixtures/rv64gc.elf --format json
 ```
 
 Check `data.backend.readelf` and `data.backend.objdump` in the JSON output to see the exact executable name, path, flavor (`gnu` or `llvm`), and version captured by OpenRV Lab.

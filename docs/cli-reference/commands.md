@@ -1,12 +1,12 @@
-# CLI Reference (`openrv` 0.1.0)
+# CLI Reference (`rvkit` 0.1.0)
 
 All structured commands support `--format text` (default) and `--format json`.
 
 ## Global options
 
 ```bash
-openrv --help
-openrv --version
+rvkit --help
+rvkit --version
 ```
 
 - `--version` prints `0.1.0` and exits `0`.
@@ -20,12 +20,12 @@ openrv --version
 | `1` | Validation failure (one or more profile rules reported `fail`) |
 | `2` | Operational or input error (missing file, non-ELF/malformed input, invalid/missing profile, missing required backend tools, invalid CLI usage) |
 
-## `openrv inspect`
+## `rvkit inspect`
 
 Inspect ELF headers, section table, program headers (segments), symbols, relocations, and size summaries.
 
 ```bash
-openrv inspect <file.elf> [--format text|json]
+rvkit inspect <file.elf> [--format text|json]
 ```
 
 **Reported fields:**
@@ -36,12 +36,12 @@ openrv inspect <file.elf> [--format text|json]
 
 **Dependencies:** Requires a `readelf` backend (`riscv64-linux-gnu-readelf`, `llvm-readelf`, or `readelf`).
 
-## `openrv isa`
+## `rvkit isa`
 
 Report declared RISC-V ELF architecture attributes **strictly separately** from statically observed disassembly usage.
 
 ```bash
-openrv isa <file.elf> [--format text|json]
+rvkit isa <file.elf> [--format text|json]
 ```
 
 **Sections reported:**
@@ -53,12 +53,12 @@ OpenRV Lab never merges these two sections into a single unqualified "supported 
 
 **Dependencies:** Uses `readelf` and `objdump`. If only one is available, the available analysis runs and a `warning` diagnostic reports the missing tool. If neither is found, the command exits `2`.
 
-## `openrv validate`
+## `rvkit validate`
 
 Validate a RISC-V ELF binary against a built-in or custom JSON target profile.
 
 ```bash
-openrv validate <file.elf> --profile <name-or-path.json> [--format text|json]
+rvkit validate <file.elf> --profile <name-or-path.json> [--format text|json]
 ```
 
 **Built-in profiles:**

@@ -12,7 +12,7 @@ Before publishing Orange Pi RV2 results, capture and record from the physical un
 - [ ] Operating system distribution, release, and Linux kernel version.
 - [ ] Installed toolchain and backend utility versions (`gcc --version`, `readelf --version`, `objdump --version`, LLVM versions if used).
 - [ ] Compiler flags and target triple used to build test binaries.
-- [ ] `openrv inspect`, `openrv isa`, and `openrv validate` JSON reports captured directly on the board.
+- [ ] `rvkit inspect`, `rvkit isa`, and `rvkit validate` JSON reports captured directly on the board.
 - [ ] Authoritative method used to observe CPU extensions (e.g. kernel `isa` string / `hwprobe` output).
 - [ ] Clear label distinguishing **native execution** from cross-compilation or QEMU emulation.
 

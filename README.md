@@ -4,15 +4,15 @@
 
 > Explore. Analyze. Optimize. Validate.
 
-OpenRV Lab is a modular Python 3 CLI toolkit (`openrv`) for inspecting RISC-V ELF binaries, analyzing declared RISC-V architecture attributes separately from static disassembly observations, and validating artifacts against explicit target profiles.
+OpenRV Lab is a modular Python 3 CLI toolkit (`rvkit`) for inspecting RISC-V ELF binaries, analyzing declared RISC-V architecture attributes separately from static disassembly observations, and validating artifacts against explicit target profiles.
 
 ## Features (v0.1.0)
 
-- **`openrv inspect <file.elf> [--format text|json]`** — ELF class, endianness, machine architecture, ABI & ELF flags, type, entry point, sections & sizes, program headers/segments, symbols, relocations, size summaries, and backend tool/version metadata.
-- **`openrv isa <file.elf> [--format text|json]`** — Strictly separates:
+- **`rvkit inspect <file.elf> [--format text|json]`** — ELF class, endianness, machine architecture, ABI & ELF flags, type, entry point, sections & sizes, program headers/segments, symbols, relocations, size summaries, and backend tool/version metadata.
+- **`rvkit isa <file.elf> [--format text|json]`** — Strictly separates:
   - **(A) Declared RISC-V ELF attributes** (`.riscv.attributes` / `Tag_RISCV_arch`) parsed with a documented parser.
   - **(B) Statically observed disassembly usage** (instruction mnemonics, 16-bit vs 32-bit encoding counts, decoding anomalies, and conservative extension hints).
-- **`openrv validate <file.elf> --profile <name-or-path.json> [--format text|json]`** — Checks ELF metadata, ABI, declared base ISA/extensions, disallowed features, and required external tools against bundled (`rv64gc`, `rv32imac`) or custom JSON profiles. Each rule reports `pass`, `fail`, `unknown`, or `not_checked` with exact rule ID and evidence.
+- **`rvkit validate <file.elf> --profile <name-or-path.json> [--format text|json]`** — Checks ELF metadata, ABI, declared base ISA/extensions, disallowed features, and required external tools against bundled (`rv64gc`, `rv32imac`) or custom JSON profiles. Each rule reports `pass`, `fail`, `unknown`, or `not_checked` with exact rule ID and evidence.
 - **Public versioned JSON envelope (`schema_version: "1.0"`)** — Clean, ANSI-free JSON output for automation and tooling.
 - **Safe backend integration** — Discovers GNU binutils (`riscv64-linux-gnu-readelf`/`objdump`, etc.) or LLVM (`llvm-readelf`/`llvm-objdump`), invokes tools via argument arrays (`shell=False`) with timeouts, and never executes inspected ELF binaries.
 
@@ -25,8 +25,8 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
-openrv --version
-openrv --help
+rvkit --version
+rvkit --help
 ```
 
 See [docs/getting-started/install.md](docs/getting-started/install.md) for prerequisite external toolchains (GNU binutils or LLVM).
@@ -36,14 +36,14 @@ See [docs/getting-started/install.md](docs/getting-started/install.md) for prere
 Using the controlled RV64GC fixture included in the repository:
 
 ```bash
-openrv inspect tests/fixtures/rv64gc.elf
-openrv inspect tests/fixtures/rv64gc.elf --format json
+rvkit inspect tests/fixtures/rv64gc.elf
+rvkit inspect tests/fixtures/rv64gc.elf --format json
 
-openrv isa tests/fixtures/rv64gc.elf
-openrv isa tests/fixtures/rv64gc.elf --format json
+rvkit isa tests/fixtures/rv64gc.elf
+rvkit isa tests/fixtures/rv64gc.elf --format json
 
-openrv validate tests/fixtures/rv64gc.elf --profile rv64gc
-openrv validate tests/fixtures/rv64gc.elf --profile rv32imac --format json
+rvkit validate tests/fixtures/rv64gc.elf --profile rv64gc
+rvkit validate tests/fixtures/rv64gc.elf --profile rv32imac --format json
 ```
 
 Exit codes:

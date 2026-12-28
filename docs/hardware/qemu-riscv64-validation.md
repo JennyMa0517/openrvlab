@@ -76,13 +76,13 @@ qemu-system-riscv64 \
 
 ## 3. Analysis of real Debian `riscv64` guest binary (`/bin/ls`)
 
-`/bin/ls` (`138168` bytes, `DYN` PIE `rv64gc`/`lp64d`) was copied from the booted Debian `riscv64` guest to `.vm/guest-ls.elf` (gitignored) and analyzed on the host with `openrv`:
+`/bin/ls` (`138168` bytes, `DYN` PIE `rv64gc`/`lp64d`) was copied from the booted Debian `riscv64` guest to `.vm/guest-ls.elf` (gitignored) and analyzed on the host with `rvkit` (originally invoked as `openrv` prior to the CLI command rename):
 
 | Command | Result |
 |---|---|
-| `openrv inspect .vm/guest-ls.elf` | `success` (exit `0`) — `ELF64`, little-endian, `RISC-V`, `DYN`, `lp64d`, `28` sections, `11` segments, `153` symbols, `350` relocations. |
-| `openrv isa .vm/guest-ls.elf` | `success` (exit `0`) — declared `rv64i` (`i, m, a, f, d, c, zicsr, zifencei, zmmul, zaamo, zalrsc`); static disassembly decoded `25442` insns (`13250` 16-bit, `12192` 32-bit, `0` decode anomalies), inferred hints `I, C, M, F, D, Zicsr`. |
-| `openrv validate .vm/guest-ls.elf --profile rv64gc` | `PASS` (exit `0`) — `15 pass, 0 fail, 0 unknown, 0 not_checked`. |
+| `rvkit inspect .vm/guest-ls.elf` | `success` (exit `0`) — `ELF64`, little-endian, `RISC-V`, `DYN`, `lp64d`, `28` sections, `11` segments, `153` symbols, `350` relocations. |
+| `rvkit isa .vm/guest-ls.elf` | `success` (exit `0`) — declared `rv64i` (`i, m, a, f, d, c, zicsr, zifencei, zmmul, zaamo, zalrsc`); static disassembly decoded `25442` insns (`13250` 16-bit, `12192` 32-bit, `0` decode anomalies), inferred hints `I, C, M, F, D, Zicsr`. |
+| `rvkit validate .vm/guest-ls.elf --profile rv64gc` | `PASS` (exit `0`) — `15 pass, 0 fail, 0 unknown, 0 not_checked`. |
 
 ### Bug discovered and fixed
 
