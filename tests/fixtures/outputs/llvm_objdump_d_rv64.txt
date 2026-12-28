@@ -1,0 +1,17 @@
+
+tests/fixtures/rv64gc.elf:	file format elf64-littleriscv
+
+Disassembly of section .text:
+
+000000000001017c <add_mul>:
+   1017c: 02b5053b     	mulw	a0, a0, a1
+   10180: 00001797     	auipc	a5, 0x1
+   10184: e807a783     	lw	a5, -0x180(a5)
+   10188: 9d3d         	addw	a0, a0, a5
+   1018a: 8082         	ret
+
+000000000001018c <_start>:
+   1018c: 00001517     	auipc	a0, 0x1
+   10190: e7452503     	lw	a0, -0x18c(a0)
+   10194: 02a5051b     	addiw	a0, a0, 0x2a
+   10198: 8082         	ret
