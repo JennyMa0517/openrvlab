@@ -47,12 +47,32 @@ qemu-system-riscv64 \
 - Guest `/proc/cpuinfo` ISA string (QEMU-emulated): `rv64imafdch_zicbom_zicbop_zicboz_ziccrse_zicntr_zicsr_zifencei_zihintntl_zihintpause_zihpm_zaamo_zalrsc_zawrs_zfa_zca_zcd_zba_zbb_zbc_zbs_sstc_svadu_svvptc`
 - Preinstalled tools checked: `python3`, `pip3`, `pytest`, `readelf`, `objdump`, `llvm-readelf`, `llvm-objdump`, `gcc` were **not installed** in the minimal DQIB image.
 
-### In-guest execution status
+### In-guest setup & native execution (emulated `riscv64` VM)
 
-- The repository was transferred cleanly to `/tmp/openrvlab` inside the guest over SSH (excluding `.venv/`, `.git/`, and `.vm/`) and cleaned up before shutdown.
-- `apt-get update` inside the guest failed with `403 Forbidden` from `http://deb.debian.org/debian unstable InRelease`, so `python3`, `pytest`, and `binutils` could not be installed inside the minimal guest in this session.
-- **Native in-guest `pytest` / `openrv` execution was therefore not performed** due to the missing guest packages and mirror `403`.
-- The guest was powered off cleanly (`poweroff -f`), with QEMU exiting `0`.
+- `apt-get update` inside the guest received `403 Forbidden` from `http://deb.debian.org/debian unstable InRelease` (HTML block page), while the host reached `https://deb.debian.org/debian` normally.
+- Resolved the minimal 23-package dependency closure (`12.7 MiB`, zero base-system upgrades) for `python3`, `python3-pytest`, and `binutils` against the official Debian `unstable` `Packages.xz` indexes on the host, verified every SHA-256 checksum, transferred the `.deb` files over SSH to the copied DQIB image, and installed them cleanly with `dpkg -i`.
+- Installed guest toolchain versions:
+  - `Python 3.14.11`
+  - `pytest 9.1.1`
+  - `GNU readelf (GNU Binutils for Debian) 2.47.50.20261212`
+  - `GNU objdump (GNU Binutils for Debian) 2.47.50.20261212`
+- Transferred the repository (excluding `.venv/`, `.git/`, and `.vm/`) to `/tmp/openrvlab` and ran with `PYTHONPATH=/tmp/openrvlab/src`:
+
+| Command (inside `riscv64` guest) | Result |
+|---|---|
+| `pytest -v` | **`100 passed in 20.74s`** (unit, integration, and regression suites; `0` failed, `0` skipped) |
+| `python3 -m openrv --version` | `0.1.0` (exit `0`) |
+| `python3 -m openrv --help` | Printed full CLI usage and built-in profiles (exit `0`) |
+| `python3 -m openrv inspect tests/fixtures/rv64gc.elf` | `success` (exit `0`), backend `GNU readelf (GNU Binutils for Debian) 2.47.50.20261212` |
+| `python3 -m openrv isa tests/fixtures/rv64gc.elf` | `success` (exit `0`), declared `rv64i` + `i, m, a, f, d, c, zicsr, zifencei, zmmul, zaamo, zalrsc, zca, zcd`; observed `9` insns (`3` 16-bit, `6` 32-bit, `0` anomalies, hints `I, C, M`) |
+| `python3 -m openrv validate tests/fixtures/rv64gc.elf --profile rv64gc` | `PASS (15 pass, 0 fail, 0 unknown, 0 not_checked)` (exit `0`) |
+| `python3 -m openrv validate tests/fixtures/rv64gc.elf --profile rv32imac --format json` | `validation_failed` (`9 pass, 5 fail, 0 unknown, 0 not_checked`), exit `1` |
+| `python3 -m openrv inspect /bin/ls --format json` | `success` (exit `0`), `ELF64`, `lp64d`, `153` symbols, `350` relocations |
+| `python3 -m openrv isa /bin/ls --format json` | `success` (exit `0`), declared `rv64i`; observed `25442` insns (`0` anomalies), hints `C, D, F, I, M, Zicsr` |
+| `python3 -m openrv validate /bin/ls --profile rv64gc` | `PASS (15 pass, 0 fail, 0 unknown, 0 not_checked)` (exit `0`) |
+
+- Note: `test_integration_llvm_backend_when_isolated_on_path` passed (returns early when `llvm-readelf`/`llvm-objdump` are not installed in the guest).
+- Cleaned up `/tmp/openrvlab` and `/tmp/val_fail.json` and powered off the guest cleanly (`poweroff -f`, QEMU exit `0`).
 
 ## 3. Analysis of real Debian `riscv64` guest binary (`/bin/ls`)
 
@@ -73,5 +93,5 @@ Fixed in commit `f7e4dd7` with unit and regression tests (`100 passed in 1.51s`)
 ## Limitations & next steps
 
 - All checks above are **emulated (`qemu-riscv64` / `qemu-system-riscv64`)** and do not establish physical CPU behavior.
-- Re-run `pytest` and `openrv` natively inside a `riscv64` Linux VM or container that has `python3`, `pytest`, and `binutils` preinstalled (or reachable apt mirrors).
+- In-guest LLVM backend (`llvm-readelf`/`llvm-objdump`) testing was not executed inside the DQIB VM (only GNU Binutils `2.47.50.20261212` was installed in the guest; LLVM `23.1.8` parity is tested on the `x86_64` host).
 - Physical **Orange Pi RV2** validation remains **pending**.
