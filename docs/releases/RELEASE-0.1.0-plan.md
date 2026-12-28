@@ -2,7 +2,7 @@
 
 **Release title:** RISC-V Binary Intelligence\
 **Version:** 0.1.0\
-**Status:** Planned\
+**Status:** Completed (released in 0.1.0)\
 **Release type:** Initial public milestone\
 **Project:** OpenRV Lab
 

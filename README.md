@@ -74,4 +74,5 @@ Unit tests use captured GNU and LLVM tool outputs so they run even without a RIS
 - [Orange Pi RV2 hardware notes](docs/hardware/orange-pi-rv2.md)
 - [QEMU `riscv64` emulated validation](docs/hardware/qemu-riscv64-validation.md)
 - [Changelog](CHANGELOG.md)
-- [Release notes (0.1.0)](RELEASE-NOTES-0.1.0.md)
+- [Release notes (0.1.0)](docs/releases/0.1.0.md)
+- [Release plan (0.1.0)](docs/releases/RELEASE-0.1.0-plan.md)
