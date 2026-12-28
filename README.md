@@ -2,8 +2,75 @@
 
 **OpenRV Lab 0.1.0 — RISC-V Binary Intelligence**
 
-A modular Python CLI toolkit for inspecting RISC-V ELF binaries, separating declared ISA attributes from static disassembly observations, and validating artifacts against explicit target profiles.
-
 > Explore. Analyze. Optimize. Validate.
 
-*Full documentation coming in the docs commit for v0.1.0.*
+OpenRV Lab is a modular Python 3 CLI toolkit (`openrv`) for inspecting RISC-V ELF binaries, analyzing declared RISC-V architecture attributes separately from static disassembly observations, and validating artifacts against explicit target profiles.
+
+## Features (v0.1.0)
+
+- **`openrv inspect <file.elf> [--format text|json]`** — ELF class, endianness, machine architecture, ABI & ELF flags, type, entry point, sections & sizes, program headers/segments, symbols, relocations, size summaries, and backend tool/version metadata.
+- **`openrv isa <file.elf> [--format text|json]`** — Strictly separates:
+  - **(A) Declared RISC-V ELF attributes** (`.riscv.attributes` / `Tag_RISCV_arch`) parsed with a documented parser.
+  - **(B) Statically observed disassembly usage** (instruction mnemonics, 16-bit vs 32-bit encoding counts, decoding anomalies, and conservative extension hints).
+- **`openrv validate <file.elf> --profile <name-or-path.json> [--format text|json]`** — Checks ELF metadata, ABI, declared base ISA/extensions, disallowed features, and required external tools against bundled (`rv64gc`, `rv32imac`) or custom JSON profiles. Each rule reports `pass`, `fail`, `unknown`, or `not_checked` with exact rule ID and evidence.
+- **Public versioned JSON envelope (`schema_version: "1.0"`)** — Clean, ANSI-free JSON output for automation and tooling.
+- **Safe backend integration** — Discovers GNU binutils (`riscv64-linux-gnu-readelf`/`objdump`, etc.) or LLVM (`llvm-readelf`/`llvm-objdump`), invokes tools via argument arrays (`shell=False`) with timeouts, and never executes inspected ELF binaries.
+
+> **Deferred from v0.1.0:** `bench`, `compare`, and any LLVM/MLIR/JIT compiler or runtime code are intentionally deferred so v0.1.0 remains small, focused, and reliable.
+
+## Quick start
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+
+openrv --version
+openrv --help
+```
+
+See [docs/getting-started/install.md](docs/getting-started/install.md) for prerequisite external toolchains (GNU binutils or LLVM).
+
+## Demo workflow
+
+Using the controlled RV64GC fixture included in the repository:
+
+```bash
+openrv inspect tests/fixtures/rv64gc.elf
+openrv inspect tests/fixtures/rv64gc.elf --format json
+
+openrv isa tests/fixtures/rv64gc.elf
+openrv isa tests/fixtures/rv64gc.elf --format json
+
+openrv validate tests/fixtures/rv64gc.elf --profile rv64gc
+openrv validate tests/fixtures/rv64gc.elf --profile rv32imac --format json
+```
+
+Exit codes:
+- `0` — Success (all executed checks passed or no conflicts found)
+- `1` — Validation failure (one or more profile rules failed)
+- `2` — Operational or input error (missing file, non-ELF/malformed input, invalid profile, missing tools)
+
+## Running tests
+
+```bash
+pytest
+```
+
+Unit tests use captured GNU and LLVM tool outputs so they run even without a RISC-V cross-toolchain. Integration tests exercise the CLI against controlled fixtures and mocked tool environments.
+
+## Limitations
+
+- ELF architecture attributes record toolchain metadata; they do not prove a physical CPU supports every listed extension.
+- Disassembly-derived instruction usage is **static evidence** only, not a runtime instruction trace.
+- A validation `pass` means available static checks found no conflict with the selected profile — it does **not** prove the binary will execute on a physical CPU.
+- Physical validation on the Orange Pi RV2 reference board is currently **pending**; see [docs/hardware/orange-pi-rv2.md](docs/hardware/orange-pi-rv2.md).
+
+## Documentation
+
+- [Installation guide](docs/getting-started/install.md)
+- [CLI command reference](docs/cli-reference/commands.md)
+- [JSON output schema (`1.0`)](docs/architecture/json-schema.md)
+- [Orange Pi RV2 hardware notes](docs/hardware/orange-pi-rv2.md)
+- [Changelog](CHANGELOG.md)
+- [Release notes (0.1.0)](RELEASE-NOTES-0.1.0.md)
