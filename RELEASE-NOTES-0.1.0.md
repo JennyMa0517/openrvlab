@@ -27,7 +27,7 @@ Requires at least one external ELF/disassembly backend on `PATH` (e.g. `sudo apt
 - GNU Binutils for Ubuntu 2.46 (`riscv64-linux-gnu-readelf`, `riscv64-linux-gnu-objdump`)
 - Homebrew LLVM 23.1.8 (`llvm-readelf`, `llvm-objdump`)
 - Fixtures compiled with `riscv64-linux-gnu-gcc 15.2.0` (RV64GC) and `riscv64-unknown-elf-gcc 14.2.0` (RV32IMAC)
-- Emulated RISC-V validation (`qemu-riscv64` / `qemu-system-riscv64` 10.2.1 with DQIB Debian `forky/sid` `6.18.5+deb14-riscv64`): user-mode execution of a standard Linux `rv64gc` binary verified; real guest `/bin/ls` inspected and validated (`rv64gc` pass). Native in-guest `pytest` was blocked by missing guest packages (`python3`/`binutils`) and mirror `403`. See [docs/hardware/qemu-riscv64-validation.md](docs/hardware/qemu-riscv64-validation.md).
+- Emulated RISC-V validation (`qemu-riscv64` / `qemu-system-riscv64` 10.2.1 with DQIB Debian `forky/sid` `6.18.5+deb14-riscv64`, `Python 3.14.11`, `pytest 9.1.1`, `GNU Binutils 2.47.50.20261212`): full suite passed natively in-guest (`100 passed in 20.74s`), and `inspect`/`isa`/`validate` succeeded on both `tests/fixtures/rv64gc.elf` and guest `/bin/ls` (`rv64gc` pass). See [docs/hardware/qemu-riscv64-validation.md](docs/hardware/qemu-riscv64-validation.md).
 - Physical Orange Pi RV2 validation: **Pending** (board not available in this environment)
 
 ## Examples
