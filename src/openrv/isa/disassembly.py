@@ -1,0 +1,223 @@
+"""Static disassembly parser and conservative RISC-V extension observer.
+
+All outputs from this module represent **static evidence inferred from
+disassembly**. They are not dynamic instruction traces and must never be
+merged into declared ELF architecture attributes as a single unqualified
+"supported ISA" claim.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from typing import Any
+
+# Matches GNU and LLVM objdump instruction lines, e.g.:
+#   10144:\t02b5053b          \tmulw\ta0,a0,a1
+#   10148: 2505         \taddiw\ta0, a0, 0x1
+_INSN_LINE_RE = re.compile(
+    r"^\s*([0-9a-fA-F]+):\s+"
+    r"([0-9a-fA-F]{4}(?:\s+[0-9a-fA-F]{2,4})*|[0-9a-fA-F]{8}|[0-9a-fA-F]{4})\s+"
+    r"([^\s]+)"
+    r"(?:\s+(.*?))?\s*$"
+)
+
+_DECODE_FAILURE_TOKENS = frozenset(
+    {"<unknown>", "(bad)", ".2byte", ".4byte", ".8byte", ".word", ".short", ".byte", ".insn"}
+)
+
+# Conservative mnemonic -> extension hint mapping (non-exhaustive).
+_MNEMONIC_TO_EXTENSION: dict[str, str] = {
+    # M: Integer multiplication and division
+    **{
+        m: "M"
+        for m in (
+            "mul", "mulh", "mulhsu", "mulhu", "mulw",
+            "div", "divu", "rem", "remu",
+            "divw", "divuw", "remw", "remuw",
+        )
+    },
+    # A: Atomic instructions
+    **{
+        m: "A"
+        for m in (
+            "lr.w", "sc.w", "lr.d", "sc.d",
+            "amoswap.w", "amoadd.w", "amoxor.w", "amoand.w", "amoor.w",
+            "amomin.w", "amomax.w", "amominu.w", "amomaxu.w",
+            "amoswap.d", "amoadd.d", "amoxor.d", "amoand.d", "amoor.d",
+            "amomin.d", "amomax.d", "amominu.d", "amomaxu.d",
+        )
+    },
+    # F: Single-precision floating-point
+    **{
+        m: "F"
+        for m in (
+            "flw", "fsw", "fmadd.s", "fmsub.s", "fnmsub.s", "fnmadd.s",
+            "fadd.s", "fsub.s", "fmul.s", "fdiv.s", "fsqrt.s",
+            "fsgnj.s", "fsgnjn.s", "fsgnjx.s", "fmin.s", "fmax.s",
+            "fcvt.w.s", "fcvt.wu.s", "fcvt.s.w", "fcvt.s.wu",
+            "fcvt.l.s", "fcvt.lu.s", "fcvt.s.l", "fcvt.s.lu",
+            "fmv.x.w", "fmv.w.x", "fmv.s", "fneg.s", "fabs.s",
+            "feq.s", "flt.s", "fle.s", "fclass.s", "frcsr", "fscsr",
+            "frrm", "fsrm", "frflags", "fsflags",
+        )
+    },
+    # D: Double-precision floating-point
+    **{
+        m: "D"
+        for m in (
+            "fld", "fsd", "fmadd.d", "fmsub.d", "fnmsub.d", "fnmadd.d",
+            "fadd.d", "fsub.d", "fmul.d", "fdiv.d", "fsqrt.d",
+            "fsgnj.d", "fsgnjn.d", "fsgnjx.d", "fmin.d", "fmax.d",
+            "fcvt.s.d", "fcvt.d.s",
+            "fcvt.w.d", "fcvt.wu.d", "fcvt.d.w", "fcvt.d.wu",
+            "fcvt.l.d", "fcvt.lu.d", "fcvt.d.l", "fcvt.d.lu",
+            "fmv.x.d", "fmv.d.x", "fmv.d", "fneg.d", "fabs.d",
+            "feq.d", "flt.d", "fle.d", "fclass.d",
+        )
+    },
+    # Zicsr
+    **{m: "Zicsr" for m in ("csrrw", "csrrs", "csrrc", "csrrwi", "csrrsi", "csrrci", "csrr", "csrw", "csrs", "csrc")},
+    # Zifencei
+    "fence.i": "Zifencei",
+    # Zba / Zbb / Zbc / Zbs (common bitmanip instructions)
+    **{m: "Zba" for m in ("add.uw", "sh1add", "sh1add.uw", "sh2add", "sh2add.uw", "sh3add", "sh3add.uw", "slli.uw")},
+    **{
+        m: "Zbb"
+        for m in (
+            "andn", "orn", "xnor", "clz", "clzw", "ctz", "ctzw", "cpop", "cpopw",
+            "max", "maxu", "min", "minu", "sext.b", "sext.h", "zext.h",
+            "rol", "rolw", "ror", "rori", "roriw", "rorw", "orc.b", "rev8",
+        )
+    },
+    **{m: "Zbc" for m in ("clmul", "clmulh", "clmulr")},
+    **{m: "Zbs" for m in ("bclr", "bclri", "bext", "bexti", "binv", "binvi", "bset", "bseti")},
+    # Base integer instructions and common pseudos
+    **{
+        m: "I"
+        for m in (
+            "lui", "auipc", "jal", "jalr", "beq", "bne", "blt", "bge", "bltu", "bgeu",
+            "lb", "lh", "lw", "ld", "lbu", "lhu", "lwu", "sb", "sh", "sw", "sd",
+            "addi", "addiw", "slti", "sltiu", "xori", "ori", "andi",
+            "slli", "slliw", "srli", "srliw", "srai", "sraiw",
+            "add", "addw", "sub", "subw", "sll", "sllw", "slt", "sltu",
+            "xor", "srl", "srlw", "sra", "sraw", "or", "and",
+            "fence", "ecall", "ebreak",
+            # Common pseudos
+            "nop", "li", "la", "mv", "not", "neg", "negw", "sext.w", "zext.b",
+            "seqz", "snez", "sltz", "sgtz", "j", "jr", "ret", "call", "tail",
+            "beqz", "bnez", "blez", "bgez", "bltz", "bgtz", "bgt", "ble", "bgtu", "bleu",
+        )
+    },
+}
+
+
+def classify_mnemonic_extension(mnemonic: str, *, encoding_bytes: int | None = None) -> list[str]:
+    """Return conservative extension hint labels for a decoded mnemonic.
+
+    If ``encoding_bytes == 2``, ``"C"`` (compressed 16-bit encoding) is included
+    alongside the underlying semantic extension hint when known.
+    """
+    low = mnemonic.lower()
+    if low in _DECODE_FAILURE_TOKENS or low.startswith("<") or low == "unimp":
+        return []
+
+    hints: list[str] = []
+    if low.startswith("c.") or encoding_bytes == 2:
+        hints.append("C")
+
+    if low.startswith("v") and "." in low:
+        hints.append("V")
+        return hints
+
+    # Strip trailing ".aq"/".rl"/".aqrl" suffixes on atomics.
+    base = re.sub(r"\.(aqrl|aq|rl)$", "", low)
+    if base in _MNEMONIC_TO_EXTENSION:
+        ext = _MNEMONIC_TO_EXTENSION[base]
+        if ext not in hints:
+            hints.append(ext)
+    elif base.startswith("c.") and base[2:] in _MNEMONIC_TO_EXTENSION:
+        ext = _MNEMONIC_TO_EXTENSION[base[2:]]
+        if ext not in hints:
+            hints.append(ext)
+    elif base.startswith("f") and base.endswith(".s") and "C" not in hints:
+        hints.append("F")
+    elif base.startswith("f") and base.endswith(".d") and "C" not in hints:
+        hints.append("D")
+
+    return hints
+
+
+def parse_disassembly(text: str) -> dict[str, Any]:
+    """Parse GNU ``objdump -d`` or LLVM ``llvm-objdump -d`` output.
+
+    Returns counts and conservative extension hints strictly scoped as static
+    disassembly observations.
+    """
+    mnemonic_counts: Counter[str] = Counter()
+    extension_hint_counts: Counter[str] = Counter()
+    unclassified_mnemonics: set[str] = set()
+    total_instructions = 0
+    decode_anomalies = 0
+    compressed_16bit_count = 0
+    uncompressed_32bit_count = 0
+
+    for line in text.splitlines():
+        match = _INSN_LINE_RE.match(line)
+        if not match:
+            continue
+
+        raw_hex = match.group(2).replace(" ", "")
+        mnemonic = match.group(3).strip()
+        tail = (match.group(4) or "").strip()
+
+        if len(raw_hex) % 2 != 0:
+            continue
+        encoding_bytes = len(raw_hex) // 2
+
+        # Detect decoding failures such as `<unknown>`, `.word`, or `(bad)`.
+        if (
+            mnemonic.lower() in _DECODE_FAILURE_TOKENS
+            or mnemonic.startswith("<")
+            or "(bad)" in tail.lower()
+        ):
+            decode_anomalies += 1
+            continue
+
+        total_instructions += 1
+        if encoding_bytes == 2:
+            compressed_16bit_count += 1
+        elif encoding_bytes == 4:
+            uncompressed_32bit_count += 1
+
+        mnemonic_low = mnemonic.lower()
+        mnemonic_counts[mnemonic_low] += 1
+
+        hints = classify_mnemonic_extension(mnemonic_low, encoding_bytes=encoding_bytes)
+        if hints:
+            for hint in hints:
+                extension_hint_counts[hint] += 1
+        else:
+            unclassified_mnemonics.add(mnemonic_low)
+
+    sorted_mnemonics = [
+        {"mnemonic": name, "count": count}
+        for name, count in sorted(mnemonic_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+    sorted_hints = [
+        {"extension": ext, "observed_instruction_count": count}
+        for ext, count in sorted(extension_hint_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+
+    return {
+        "evidence_type": "static_disassembly",
+        "total_decoded_instructions": total_instructions,
+        "unique_mnemonic_count": len(mnemonic_counts),
+        "compressed_16bit_count": compressed_16bit_count,
+        "uncompressed_32bit_count": uncompressed_32bit_count,
+        "decode_anomaly_count": decode_anomalies,
+        "mnemonics": sorted_mnemonics,
+        "inferred_extension_hints": sorted_hints,
+        "inferred_extension_names": sorted(extension_hint_counts.keys()),
+        "unclassified_mnemonics": sorted(unclassified_mnemonics),
+    }
