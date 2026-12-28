@@ -1,0 +1,158 @@
+"""High-level ELF binary inspection orchestration."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from openrv.binary.parser import (
+    parse_readelf_header,
+    parse_readelf_relocations,
+    parse_readelf_sections,
+    parse_readelf_segments,
+    parse_readelf_symbols,
+    summarize_sections,
+)
+from openrv.core.elf_check import validate_elf_file
+from openrv.core.models import (
+    STATUS_ERROR,
+    STATUS_SUCCESS,
+    Diagnostic,
+    build_envelope,
+)
+from openrv.core.runner import run_tool
+from openrv.core.tools import discover_tool, missing_tool_diagnostic
+
+
+def inspect_elf(
+    path: str | Path,
+    *,
+    search_path: str | None = None,
+    timeout: float = 30.0,
+) -> dict[str, Any]:
+    """Inspect an ELF file and return a v1.0 JSON envelope dictionary."""
+    input_str = str(path)
+    elf_path = Path(path)
+    diagnostics: list[Diagnostic] = []
+
+    preview, err_diag = validate_elf_file(elf_path)
+    if err_diag is not None or preview is None:
+        return build_envelope(
+            command="inspect",
+            input_path=input_str,
+            status=STATUS_ERROR,
+            data={},
+            diagnostics=[err_diag] if err_diag is not None else [],
+        )
+
+    readelf = discover_tool("readelf", search_path=search_path)
+    if readelf is None:
+        return build_envelope(
+            command="inspect",
+            input_path=input_str,
+            status=STATUS_ERROR,
+            data={},
+            diagnostics=[missing_tool_diagnostic("readelf")],
+        )
+
+    header_res = run_tool([readelf.path, "-h", str(elf_path)], timeout=timeout)
+    if not header_res.ok:
+        detail = header_res.error or header_res.stderr.strip() or f"exit code {header_res.returncode}"
+        diagnostics.append(
+            Diagnostic(
+                level="error",
+                code="backend_error",
+                message=f"'{readelf.name} -h' failed: {detail}",
+                hint="The file may be malformed or unsupported by the selected readelf backend.",
+            )
+        )
+        return build_envelope(
+            command="inspect",
+            input_path=input_str,
+            status=STATUS_ERROR,
+            data={"backend": {"readelf": readelf.to_dict()}},
+            diagnostics=diagnostics,
+        )
+
+    header = parse_readelf_header(header_res.stdout)
+
+    sections: list[dict[str, Any]] = []
+    sec_res = run_tool([readelf.path, "-S", "-W", str(elf_path)], timeout=timeout)
+    if sec_res.ok:
+        sections = parse_readelf_sections(sec_res.stdout)
+    else:
+        diagnostics.append(
+            Diagnostic(
+                level="warning",
+                code="sections_unavailable",
+                message=f"Failed to read section headers with '{readelf.name} -S -W'.",
+            )
+        )
+
+    segments: list[dict[str, Any]] = []
+    seg_res = run_tool([readelf.path, "-l", "-W", str(elf_path)], timeout=timeout)
+    if seg_res.ok:
+        segments = parse_readelf_segments(seg_res.stdout)
+    else:
+        diagnostics.append(
+            Diagnostic(
+                level="warning",
+                code="segments_unavailable",
+                message=f"Failed to read program headers with '{readelf.name} -l -W'.",
+            )
+        )
+
+    symbols: list[dict[str, Any]] | None = None
+    sym_res = run_tool([readelf.path, "-s", "-W", str(elf_path)], timeout=timeout)
+    if sym_res.ok:
+        symbols = parse_readelf_symbols(sym_res.stdout)
+    else:
+        diagnostics.append(
+            Diagnostic(
+                level="warning",
+                code="symbols_unavailable",
+                message=f"Failed to read symbol tables with '{readelf.name} -s -W'.",
+            )
+        )
+
+    relocations: list[dict[str, Any]] | None = None
+    rel_res = run_tool([readelf.path, "-r", "-W", str(elf_path)], timeout=timeout)
+    if rel_res.ok:
+        relocations = parse_readelf_relocations(rel_res.stdout)
+    else:
+        diagnostics.append(
+            Diagnostic(
+                level="warning",
+                code="relocations_unavailable",
+                message=f"Failed to read relocations with '{readelf.name} -r -W'.",
+            )
+        )
+
+    size_summary = summarize_sections(sections, preview.file_size)
+
+    data: dict[str, Any] = {
+        "backend": {
+            "readelf": readelf.to_dict(),
+        },
+        "file_size_bytes": preview.file_size,
+        "header": header,
+        "size_summary": size_summary,
+        "sections": sections,
+        "segments": segments,
+        "symbols": {
+            "count": len(symbols) if symbols is not None else None,
+            "entries": symbols,
+        },
+        "relocations": {
+            "count": len(relocations) if relocations is not None else None,
+            "entries": relocations,
+        },
+    }
+
+    return build_envelope(
+        command="inspect",
+        input_path=input_str,
+        status=STATUS_SUCCESS,
+        data=data,
+        diagnostics=diagnostics,
+    )
