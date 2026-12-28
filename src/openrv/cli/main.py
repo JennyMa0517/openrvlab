@@ -1,4 +1,4 @@
-"""Command-line entry point for OpenRV Lab (`openrv`)."""
+"""Command-line entry point for OpenRV Lab (`rvkit`)."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def _emit(envelope: dict[str, Any], output_format: str) -> None:
 def build_parser() -> argparse.ArgumentParser:
     builtins = ", ".join(list_builtin_profiles())
     parser = argparse.ArgumentParser(
-        prog="openrv",
+        prog="rvkit",
         description="OpenRV Lab 0.1.0 — RISC-V Binary Intelligence CLI toolkit.",
         epilog=(
             "Exit codes: 0 = success, 1 = validation failure, 2 = operational/input error. "

@@ -33,7 +33,7 @@ dev = [
 ]
 
 [project.scripts]
-openrv = "openrv.cli.main:main"
+rvkit = "openrv.cli.main:main"
 
 [project.urls]
 Repository = "https://github.com/openrvlab/openrvlab"

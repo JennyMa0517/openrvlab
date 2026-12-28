@@ -1,4 +1,4 @@
-"""Orchestrator for `openrv isa` keeping declared and observed evidence separate."""
+"""Orchestrator for `rvkit isa` keeping declared and observed evidence separate."""
 
 from __future__ import annotations
 

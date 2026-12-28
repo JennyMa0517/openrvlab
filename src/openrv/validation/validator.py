@@ -1,4 +1,4 @@
-"""Orchestrator for `openrv validate` against built-in or custom target profiles."""
+"""Orchestrator for `rvkit validate` against built-in or custom target profiles."""
 
 from __future__ import annotations
 
