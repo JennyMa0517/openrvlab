@@ -1,0 +1,95 @@
+# CLI Reference (`openrv` 0.1.0)
+
+All structured commands support `--format text` (default) and `--format json`.
+
+## Global options
+
+```bash
+openrv --help
+openrv --version
+```
+
+- `--version` prints `0.1.0` and exits `0`.
+- `--help` lists available subcommands, exit codes, and bundled target profiles.
+
+## Exit codes
+
+| Code | Meaning |
+|---:|---|
+| `0` | Success (for `validate`: no profile rules failed) |
+| `1` | Validation failure (one or more profile rules reported `fail`) |
+| `2` | Operational or input error (missing file, non-ELF/malformed input, invalid/missing profile, missing required backend tools, invalid CLI usage) |
+
+## `openrv inspect`
+
+Inspect ELF headers, section table, program headers (segments), symbols, relocations, and size summaries.
+
+```bash
+openrv inspect <file.elf> [--format text|json]
+```
+
+**Reported fields:**
+- Backend tool name, path, flavor (`gnu`/`llvm`), and version.
+- File size in bytes and section size summary (`.text`, `.rodata`, `.data`, `.bss`, total allocatable).
+- ELF class (`ELF32`/`ELF64`), endianness (`little`/`big`), machine architecture, ELF type, OS/ABI, derived RISC-V ABI (`lp64`, `lp64d`, `ilp32`, etc. from `e_flags`), float ABI, entry point, and raw/decoded `e_flags`.
+- Sections, program headers/segments, symbol count & entries, relocation count & entries (when readable by the backend).
+
+**Dependencies:** Requires a `readelf` backend (`riscv64-linux-gnu-readelf`, `llvm-readelf`, or `readelf`).
+
+## `openrv isa`
+
+Report declared RISC-V ELF architecture attributes **strictly separately** from statically observed disassembly usage.
+
+```bash
+openrv isa <file.elf> [--format text|json]
+```
+
+**Sections reported:**
+- **`declared_attributes`**: parsed from `.riscv.attributes` (`Tag_RISCV_arch`, `Tag_RISCV_stack_align`, `Tag_RISCV_unaligned_access`) via `readelf -A`.
+- **`observed_disassembly`**: parsed from `objdump -d`, including decoded instruction count, unique mnemonics, 16-bit compressed vs 32-bit standard instruction counts, decoding anomalies, mnemonic frequency table, and conservative extension hints.
+- **`limitations`**: explicit reminders that declared attributes do not prove physical CPU support and disassembly observations are static evidence only.
+
+OpenRV Lab never merges these two sections into a single unqualified "supported ISA" claim.
+
+**Dependencies:** Uses `readelf` and `objdump`. If only one is available, the available analysis runs and a `warning` diagnostic reports the missing tool. If neither is found, the command exits `2`.
+
+## `openrv validate`
+
+Validate a RISC-V ELF binary against a built-in or custom JSON target profile.
+
+```bash
+openrv validate <file.elf> --profile <name-or-path.json> [--format text|json]
+```
+
+**Built-in profiles:**
+- `rv64gc` — 64-bit little-endian RISC-V, `lp64d` ABI, base `rv64i`, requires `i, m, a, f, d, c, zicsr, zifencei`.
+- `rv32imac` — 32-bit little-endian RISC-V, `ilp32` ABI, base `rv32i`, requires `i, m, a, c`, disallows `f, d, v`.
+
+**Custom profile JSON format:**
+
+```json
+{
+  "schema_version": "1.0",
+  "name": "custom-rv64-no-vec",
+  "description": "Custom profile example",
+  "expectations": {
+    "elf_class": "ELF64",
+    "machine": "RISC-V",
+    "endianness": "little",
+    "abi": ["lp64", "lp64d"],
+    "required_base_isa": "rv64i",
+    "required_extensions": ["i", "m"],
+    "disallowed_extensions": ["v"],
+    "disallowed_observed_extensions": ["V"],
+    "required_tools": ["readelf", "objdump"]
+  }
+}
+```
+
+**Check statuses:**
+- `pass` — evidence satisfied the rule.
+- `fail` — evidence contradicted the rule (causes exit code `1`).
+- `unknown` — metadata was absent or unparseable, so the rule could not be proven true or false.
+- `not_checked` — required backend/source was unavailable for that rule.
+
+> **Disclaimer:** A validation `pass` means available checks found no conflict with the selected profile. It does **not** prove the binary will execute on a physical CPU.
