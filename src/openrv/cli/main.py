@@ -1,0 +1,141 @@
+"""Command-line entry point for OpenRV Lab (`openrv`)."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from collections.abc import Sequence
+from typing import Any
+
+from openrv import __version__
+from openrv.binary.inspector import inspect_elf
+from openrv.core.models import (
+    EXIT_ERROR,
+    EXIT_SUCCESS,
+    EXIT_VALIDATION_FAILED,
+    STATUS_ERROR,
+    STATUS_VALIDATION_FAILED,
+)
+from openrv.isa.analyzer import analyze_isa
+from openrv.reporting.json_formatter import format_json
+from openrv.reporting.text_formatter import format_text
+from openrv.validation.loader import list_builtin_profiles
+from openrv.validation.validator import validate_elf
+
+
+def _exit_code_for_status(status: str) -> int:
+    if status == STATUS_ERROR:
+        return EXIT_ERROR
+    if status == STATUS_VALIDATION_FAILED:
+        return EXIT_VALIDATION_FAILED
+    return EXIT_SUCCESS
+
+
+def _emit(envelope: dict[str, Any], output_format: str) -> None:
+    if output_format == "json":
+        sys.stdout.write(format_json(envelope) + "\n")
+    else:
+        stream = sys.stderr if envelope.get("status") == STATUS_ERROR else sys.stdout
+        stream.write(format_text(envelope) + "\n")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    builtins = ", ".join(list_builtin_profiles())
+    parser = argparse.ArgumentParser(
+        prog="openrv",
+        description="OpenRV Lab 0.1.0 — RISC-V Binary Intelligence CLI toolkit.",
+        epilog=(
+            "Exit codes: 0 = success, 1 = validation failure, 2 = operational/input error. "
+            f"Built-in profiles: {builtins}."
+        ),
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=__version__,
+    )
+
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # inspect
+    inspect_p = subparsers.add_parser(
+        "inspect",
+        help="Inspect ELF headers, sections, segments, symbols, relocations, and sizes.",
+    )
+    inspect_p.add_argument("file", help="Path to the ELF binary to inspect.")
+    inspect_p.add_argument(
+        "--format",
+        dest="output_format",
+        choices=("text", "json"),
+        default="text",
+        help="Output format (default: text).",
+    )
+
+    # isa
+    isa_p = subparsers.add_parser(
+        "isa",
+        help="Analyze declared RISC-V ELF attributes separately from static disassembly.",
+    )
+    isa_p.add_argument("file", help="Path to the RISC-V ELF binary to analyze.")
+    isa_p.add_argument(
+        "--format",
+        dest="output_format",
+        choices=("text", "json"),
+        default="text",
+        help="Output format (default: text).",
+    )
+
+    # validate
+    validate_p = subparsers.add_parser(
+        "validate",
+        help="Validate a RISC-V ELF binary against a built-in or custom JSON target profile.",
+    )
+    validate_p.add_argument("file", help="Path to the RISC-V ELF binary to validate.")
+    validate_p.add_argument(
+        "--profile",
+        required=True,
+        help=f"Built-in profile name ({builtins}) or path to a custom profile JSON file.",
+    )
+    validate_p.add_argument(
+        "--format",
+        dest="output_format",
+        choices=("text", "json"),
+        default="text",
+        help="Output format (default: text).",
+    )
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI main entry point returning an explicit POSIX exit code."""
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        code = exc.code
+        if code is None:
+            return EXIT_SUCCESS
+        if isinstance(code, int):
+            return code
+        return EXIT_ERROR
+
+    search_path = os.environ.get("PATH", "")
+
+    if args.command == "inspect":
+        envelope = inspect_elf(args.file, search_path=search_path)
+    elif args.command == "isa":
+        envelope = analyze_isa(args.file, search_path=search_path)
+    elif args.command == "validate":
+        envelope = validate_elf(args.file, args.profile, search_path=search_path)
+    else:
+        parser.error(f"Unknown command: {args.command}")
+        return EXIT_ERROR
+
+    _emit(envelope, args.output_format)
+    return _exit_code_for_status(str(envelope.get("status", STATUS_ERROR)))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
