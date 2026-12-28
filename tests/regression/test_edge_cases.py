@@ -65,3 +65,17 @@ def test_regression_unseparated_z_extension_parsed() -> None:
     assert "zicsr" in parsed["extension_names"]
     zicsr = next(e for e in parsed["extensions"] if e["name"] == "zicsr")
     assert zicsr["version"] == "2.0"
+
+
+def test_regression_gnu_version_does_not_pick_gpl_line() -> None:
+    """GNU binutils --version must return line 1, not the GPL license line."""
+    from openrv.core.tools import parse_version_output
+
+    raw = (
+        "GNU objdump (GNU Binutils for Ubuntu) 2.46\n"
+        "Copyright (C) 2026 Free Software Foundation, Inc.\n"
+        "This program is free software; you may redistribute it under the terms of\n"
+        "the GNU General Public License version 3 or (at your option) any later version.\n"
+        "This program has absolutely no warranty.\n"
+    )
+    assert parse_version_output(raw) == "GNU objdump (GNU Binutils for Ubuntu) 2.46"

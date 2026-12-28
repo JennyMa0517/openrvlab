@@ -15,8 +15,19 @@ from openrv.core.tools import (
 
 
 def test_parse_version_output_gnu() -> None:
-    raw = "GNU readelf (GNU Binutils for Ubuntu) 2.46\nCopyright (C) 2026 Free Software Foundation\n"
+    raw = (
+        "GNU readelf (GNU Binutils for Ubuntu) 2.46\n"
+        "Copyright (C) 2026 Free Software Foundation, Inc.\n"
+        "This program is free software; you may redistribute it under the terms of\n"
+        "the GNU General Public License version 3 or (at your option) any later version.\n"
+        "This program has absolutely no warranty.\n"
+    )
     assert parse_version_output(raw) == "GNU readelf (GNU Binutils for Ubuntu) 2.46"
+
+
+def test_parse_version_output_homebrew_llvm() -> None:
+    raw = "Homebrew LLVM version 23.1.8\n  Optimized build.\n"
+    assert parse_version_output(raw) == "Homebrew LLVM version 23.1.8"
 
 
 def test_parse_version_output_llvm() -> None:

@@ -48,7 +48,16 @@ def parse_version_output(text: str) -> str | None:
     if not lines:
         return None
     for line in lines:
-        if "version" in line.lower():
+        low = line.lower()
+        if any(skip in low for skip in ("copyright", "license", "free software", "warranty")):
+            continue
+        if low.startswith("gnu ") or "llvm version" in low:
+            return line
+    for line in lines:
+        low = line.lower()
+        if any(skip in low for skip in ("copyright", "license", "free software", "warranty")):
+            continue
+        if "version" in low:
             return line
     return lines[0]
 
