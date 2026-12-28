@@ -1,4 +1,4 @@
-"""Integration tests invoking the `openrv` CLI as a subprocess.
+"""Integration tests invoking the `rvkit` CLI as a subprocess.
 
 These tests inspect controlled ELF fixtures and never execute inspected binaries.
 """
@@ -23,7 +23,7 @@ OPENRV_REQUIRED_ENVELOPE_KEYS = {
 }
 
 
-def _run_openrv(args: list[str], *, env_override: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def _run_rvkit(args: list[str], *, env_override: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     if env_override is not None:
         env.update(env_override)
@@ -50,7 +50,7 @@ def _assert_envelope(payload: dict, expected_command: str, expected_status: str)
 
 def test_integration_inspect_rv64_json_and_text() -> None:
     rv64 = str(FIXTURES / "rv64gc.elf")
-    res_json = _run_openrv(["inspect", rv64, "--format", "json"])
+    res_json = _run_rvkit(["inspect", rv64, "--format", "json"])
     assert res_json.returncode == 0
     payload = json.loads(res_json.stdout)
     _assert_envelope(payload, "inspect", "success")
@@ -58,7 +58,7 @@ def test_integration_inspect_rv64_json_and_text() -> None:
     assert payload["data"]["header"]["abi"] == "lp64d"
     assert payload["data"]["backend"]["readelf"]["version"] is not None
 
-    res_text = _run_openrv(["inspect", rv64])
+    res_text = _run_rvkit(["inspect", rv64])
     assert res_text.returncode == 0
     assert "ELF64" in res_text.stdout
     assert "lp64d" in res_text.stdout
@@ -66,7 +66,7 @@ def test_integration_inspect_rv64_json_and_text() -> None:
 
 def test_integration_isa_rv32_and_rv64_json() -> None:
     for filename, expected_base in (("rv64gc.elf", "rv64i"), ("rv32imac.elf", "rv32i")):
-        res = _run_openrv(["isa", str(FIXTURES / filename), "--format", "json"])
+        res = _run_rvkit(["isa", str(FIXTURES / filename), "--format", "json"])
         assert res.returncode == 0
         payload = json.loads(res.stdout)
         _assert_envelope(payload, "isa", "success")
@@ -76,13 +76,13 @@ def test_integration_isa_rv32_and_rv64_json() -> None:
 
 
 def test_integration_validate_pass_and_fail() -> None:
-    res_ok = _run_openrv(["validate", str(FIXTURES / "rv64gc.elf"), "--profile", "rv64gc", "--format", "json"])
+    res_ok = _run_rvkit(["validate", str(FIXTURES / "rv64gc.elf"), "--profile", "rv64gc", "--format", "json"])
     assert res_ok.returncode == 0
     payload_ok = json.loads(res_ok.stdout)
     _assert_envelope(payload_ok, "validate", "success")
     assert payload_ok["data"]["result"] == "pass"
 
-    res_fail = _run_openrv(["validate", str(FIXTURES / "rv64gc.elf"), "--profile", "rv32imac", "--format", "json"])
+    res_fail = _run_rvkit(["validate", str(FIXTURES / "rv64gc.elf"), "--profile", "rv32imac", "--format", "json"])
     assert res_fail.returncode == 1
     payload_fail = json.loads(res_fail.stdout)
     _assert_envelope(payload_fail, "validate", "validation_failed")
@@ -96,7 +96,7 @@ def test_integration_tool_not_found_empty_path() -> None:
         ["isa", rv64, "--format", "json"],
         ["validate", rv64, "--profile", "rv64gc", "--format", "json"],
     ):
-        res = _run_openrv(cmd, env_override={"PATH": ""})
+        res = _run_rvkit(cmd, env_override={"PATH": ""})
         assert res.returncode == 2
         payload = json.loads(res.stdout)
         _assert_envelope(payload, cmd[0], "error")
@@ -106,21 +106,21 @@ def test_integration_tool_not_found_empty_path() -> None:
 def test_integration_non_elf_and_malformed_inputs(tmp_path: Path) -> None:
     non_elf = tmp_path / "script.sh"
     non_elf.write_text("#!/bin/sh\necho hi\n", encoding="utf-8")
-    res_non = _run_openrv(["inspect", str(non_elf), "--format", "json"])
+    res_non = _run_rvkit(["inspect", str(non_elf), "--format", "json"])
     assert res_non.returncode == 2
     payload_non = json.loads(res_non.stdout)
     assert payload_non["diagnostics"][0]["code"] == "not_an_elf"
 
     truncated = tmp_path / "truncated.elf"
     truncated.write_bytes(b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 10)
-    res_trunc = _run_openrv(["isa", str(truncated), "--format", "json"])
+    res_trunc = _run_rvkit(["isa", str(truncated), "--format", "json"])
     assert res_trunc.returncode == 2
     payload_trunc = json.loads(res_trunc.stdout)
     assert payload_trunc["diagnostics"][0]["code"] == "malformed_elf"
 
 
 def test_integration_llvm_backend_when_isolated_on_path(tmp_path: Path) -> None:
-    """Verify openrv works when only LLVM utilities are exposed on PATH."""
+    """Verify rvkit works when only LLVM utilities are exposed on PATH."""
     import shutil
 
     llvm_readelf = shutil.which("llvm-readelf")
@@ -132,7 +132,7 @@ def test_integration_llvm_backend_when_isolated_on_path(tmp_path: Path) -> None:
     (tmp_path / "llvm-objdump").symlink_to(llvm_objdump)
 
     rv64 = str(FIXTURES / "rv64gc.elf")
-    res = _run_openrv(["isa", rv64, "--format", "json"], env_override={"PATH": str(tmp_path)})
+    res = _run_rvkit(["isa", rv64, "--format", "json"], env_override={"PATH": str(tmp_path)})
     assert res.returncode == 0
     payload = json.loads(res.stdout)
     assert payload["data"]["backend"]["readelf"]["flavor"] == "llvm"

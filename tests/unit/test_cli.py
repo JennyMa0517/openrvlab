@@ -22,6 +22,7 @@ def test_cli_help(capsys: pytest.CaptureFixture[str]) -> None:
     code = main(["--help"])
     captured = capsys.readouterr()
     assert code == EXIT_SUCCESS
+    assert "usage: rvkit" in captured.out
     for token in ("inspect", "isa", "validate", "rv64gc", "rv32imac"):
         assert token in captured.out
 
